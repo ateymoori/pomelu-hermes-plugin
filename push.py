@@ -194,15 +194,28 @@ def bot_title(home: Path, profile: str) -> str:
 # --------------------------------------------------------------- the hook
 
 
-def _session_row(home: Path, session_id: str) -> dict[str, Any] | None:
+def session_row(home: Path, session_id: str) -> dict[str, Any] | None:
+    """The stored row (``source``, ``title``, ...) of a session in ``home``, or None.
+
+    Reads through the storage interface (``persistence_assembly``) that
+    replaced ``hermes_state.SessionDB`` for plugins. Older Hermes without it
+    falls back to ``SessionDB.get_session``. ``get_session_list_row`` is gone
+    from ``SessionDB`` since Hermes 0.23, which broke every push."""
+    if not (home / "state.db").is_file():
+        return None
+    try:
+        from persistence_assembly import open_persistence_reader
+    except ImportError:
+        open_persistence_reader = None
+    if open_persistence_reader is not None:
+        with open_persistence_reader(home, patience_s=2.0) as reader:
+            record = reader.sessions.get(session_id)
+            return None if record is None else record.as_session_row()
     from hermes_state import SessionDB
 
-    db_path = home / "state.db"
-    if not db_path.is_file():
-        return None
-    db = SessionDB(db_path=db_path, read_only=True)
+    db = SessionDB(db_path=home / "state.db", read_only=True)
     try:
-        return db.get_session_list_row(session_id)
+        return db.get_session(session_id)
     finally:
         db.close()
 
@@ -219,7 +232,7 @@ def on_reply(session_id: str = "", assistant_response: Any = None, **_: Any) -> 
         from hermes_constants import get_hermes_home, profile_name_for_home
 
         home = get_hermes_home()
-        row = _session_row(home, str(session_id))
+        row = session_row(home, str(session_id))
         profile = profile_name_for_home(home) or "default"
     except Exception:
         logger.warning("pomelu: cannot read session %s", session_id, exc_info=True)
