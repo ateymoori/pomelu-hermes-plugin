@@ -58,16 +58,8 @@ def session_source(session_id: Any) -> str:
         return ""
     try:
         from hermes_constants import get_hermes_home
-        from hermes_state import SessionDB
 
-        db_path = get_hermes_home() / "state.db"
-        if not db_path.is_file():
-            return ""
-        db = SessionDB(db_path=db_path, read_only=True)
-        try:
-            row = db.get_session_list_row(str(session_id))
-        finally:
-            db.close()
+        row = load_push().session_row(get_hermes_home(), str(session_id))
     except Exception:
         logger.warning("pomelu: cannot read session %s", session_id, exc_info=True)
         return ""
